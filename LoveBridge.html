@@ -1,0 +1,1578 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>跨越鴻溝：愛的橋樑 — 3D 互動生命旅程</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Google Fonts: Noto Sans TC -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
+
+    <style>
+        /* ==========================================================================
+           基礎字體、版面與大字版無障礙規範
+           ========================================================================== */
+        :root {
+            --font-scale: 1;
+            --glass-bg: rgba(15, 23, 42, 0.52);
+            --glass-border: rgba(255, 255, 255, 0.16);
+        }
+
+        body.large-text {
+            --font-scale: 1.38;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+            background-color: #0f172a;
+            color: #ffffff;
+        }
+
+        /* 3D 畫布容器：全螢幕佔滿並支援觸控拖曳 */
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+            touch-action: none;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 玻璃擬態卡片 */
+        .glass-panel {
+            background: var(--glass-bg);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--glass-border);
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+        }
+
+        .glass-btn {
+            background: rgba(255, 255, 255, 0.12);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .glass-btn:hover {
+            background: rgba(255, 255, 255, 0.22);
+            transform: translateY(-1px);
+        }
+
+        .glass-btn:active {
+            transform: scale(0.96);
+        }
+
+        /* 主行動按鈕（溫暖金光漸層） */
+        .btn-primary-glow {
+            background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
+            box-shadow: 0 4px 20px rgba(245, 158, 11, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.4);
+            transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .btn-primary-glow:hover {
+            filter: brightness(1.08);
+            transform: translateY(-1px);
+            box-shadow: 0 8px 28px rgba(245, 158, 11, 0.6);
+        }
+
+        .btn-primary-glow:active {
+            transform: scale(0.96);
+        }
+
+        /* 動態字體縮放類別 */
+        .story-title {
+            font-size: calc(1.1rem * var(--font-scale));
+            line-height: 1.35;
+        }
+
+        .story-body {
+            font-size: calc(0.95rem * var(--font-scale));
+            line-height: 1.65;
+        }
+
+        .ui-btn-text {
+            font-size: calc(0.9rem * var(--font-scale));
+        }
+
+        .ui-small-text {
+            font-size: calc(0.78rem * var(--font-scale));
+        }
+
+        /* 淡入淡出動畫 */
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .animate-fade-up {
+            animation: fadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 16px rgba(251, 191, 36, 0.45); }
+            50% { box-shadow: 0 0 32px rgba(251, 191, 36, 0.85); }
+        }
+
+        .pulse-glow {
+            animation: pulseGlow 2.2s infinite ease-in-out;
+        }
+
+        /* 隱藏滾動條但保留滾動功能 */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* 3D 浮動標籤（人 / 神） */
+        .world-label {
+            position: fixed;
+            z-index: 10;
+            pointer-events: none;
+            transform: translate(-50%, -100%);
+            transition: opacity 0.6s ease;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D 渲染畫布 -->
+    <div id="canvas-container"></div>
+
+    <!-- 3D 空間投影標籤（不遮擋主體，僅在適當時機柔和顯示） -->
+    <div id="label-human" class="world-label opacity-0 px-3 py-1 rounded-full bg-slate-900/50 border border-white/20 backdrop-blur-md text-xs sm:text-sm font-medium tracking-wider text-sky-100">
+        人
+    </div>
+    <div id="label-god" class="world-label opacity-0 px-3 py-1 rounded-full bg-amber-950/50 border border-amber-300/40 backdrop-blur-md text-xs sm:text-sm font-medium tracking-wider text-amber-200">
+        神
+    </div>
+
+    <!-- ==========================================================================
+         頂部控制列 (Top Control Bar) - 固定於頂部邊緣，保持畫面中央 60% 完全淨空
+         ========================================================================== -->
+    <header id="top-bar" class="fixed top-0 left-0 right-0 z-30 flex items-center justify-between px-3 py-2.5 sm:px-5 sm:py-3 pointer-events-none">
+        <!-- 左側：章節進度點（支援點擊快速切換，方便分享者使用） -->
+        <div id="progress-dots" class="pointer-events-auto flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 rounded-full glass-panel opacity-0 transition-opacity duration-500" title="點擊可切換章節">
+            <button data-chapter="1" class="chapter-dot w-2.5 h-2.5 rounded-full bg-white/40 hover:bg-amber-300 transition-all" aria-label="第一章"></button>
+            <button data-chapter="2" class="chapter-dot w-2.5 h-2.5 rounded-full bg-white/40 hover:bg-amber-300 transition-all" aria-label="第二章"></button>
+            <button data-chapter="3" class="chapter-dot w-2.5 h-2.5 rounded-full bg-white/40 hover:bg-amber-300 transition-all" aria-label="第三章"></button>
+            <button data-chapter="4" class="chapter-dot w-2.5 h-2.5 rounded-full bg-white/40 hover:bg-amber-300 transition-all" aria-label="第四章"></button>
+            <button data-chapter="5" class="chapter-dot w-2.5 h-2.5 rounded-full bg-white/40 hover:bg-amber-300 transition-all" aria-label="第五章"></button>
+            <button data-chapter="6" class="chapter-dot w-2.5 h-2.5 rounded-full bg-white/40 hover:bg-amber-300 transition-all" aria-label="尾聲"></button>
+        </div>
+
+        <!-- 右側：大字版開關、音效開關、重新開始 -->
+        <div class="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
+            <button id="btn-font-toggle" class="glass-btn px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-full text-xs sm:text-sm font-medium text-white flex items-center gap-1" aria-label="切換大字版">
+                <span class="font-bold">A+</span>
+                <span id="font-toggle-label">大字版</span>
+            </button>
+
+            <button id="btn-audio-toggle" class="glass-btn p-2 sm:px-3 sm:py-2 rounded-full text-xs sm:text-sm font-medium text-white flex items-center gap-1" aria-label="切換音效">
+                <span id="audio-icon">🔊</span>
+                <span class="hidden sm:inline" id="audio-label">音效</span>
+            </button>
+
+            <button id="btn-reset" class="glass-btn px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-full text-xs sm:text-sm font-medium text-white flex items-center gap-1" aria-label="重新開始">
+                <span>↺</span>
+                <span class="hidden sm:inline">重新開始</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- ==========================================================================
+         序幕標題覆蓋層 (Title Overlay) - 浮現於動態 3D 世界之上
+         ========================================================================== -->
+    <section id="title-screen" class="fixed inset-0 z-20 flex flex-col items-center justify-between py-16 px-5 pointer-events-none transition-opacity duration-700">
+        <div class="mt-8 sm:mt-12 text-center max-w-xl animate-fade-up">
+            <div class="inline-block px-3.5 py-1 mb-3 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-xs sm:text-sm tracking-widest backdrop-blur-md">
+                3D 互動生命旅程
+            </div>
+            <h1 class="text-3xl sm:text-5xl font-bold tracking-wide text-white drop-shadow-[0_4px_20px_rgba(0,0,0,0.65)] mb-3">
+                跨越鴻溝：愛的橋樑
+            </h1>
+            <p class="text-sm sm:text-lg text-amber-50/90 font-light tracking-wider drop-shadow-[0_2px_10px_rgba(0,0,0,0.7)]">
+                一場關於生命、尋找與盼望的心靈故事
+            </p>
+        </div>
+
+        <div class="pointer-events-auto flex flex-col items-center gap-3 mb-4 animate-fade-up">
+            <button id="btn-start-journey" class="btn-primary-glow pulse-glow px-9 py-3.5 sm:px-11 sm:py-4 rounded-full text-base sm:text-lg font-bold tracking-widest text-white cursor-pointer">
+                開始旅程
+            </button>
+            <p class="text-xs text-white/75 tracking-wide drop-shadow">
+                可自由滑動畫面欣賞風景 · 支援手機、平板與電腦
+            </p>
+        </div>
+    </section>
+
+    <!-- ==========================================================================
+         底部故事與互動控制塢 (Bottom Story Dock) - 緊湊浮動於底部，絕不遮擋中央 3D 主體
+         ========================================================================== -->
+    <main id="story-dock" class="fixed bottom-3 left-3 right-3 sm:bottom-5 sm:left-1/2 sm:-translate-x-1/2 sm:w-full sm:max-w-2xl z-20 opacity-0 pointer-events-none transition-all duration-500 translate-y-4">
+        <div class="glass-panel rounded-2xl sm:rounded-3xl p-4 sm:p-5 max-h-[42vh] overflow-y-auto no-scrollbar">
+            <!-- 章節標題 -->
+            <div class="flex items-center justify-between mb-1.5">
+                <span id="chapter-badge" class="text-xs font-semibold tracking-widest uppercase text-amber-300">
+                    第一章
+                </span>
+                <span id="drag-hint" class="text-[11px] text-white/55 hidden sm:inline">
+                    滑動畫面可轉換視角
+                </span>
+            </div>
+
+            <h2 id="story-heading" class="story-title font-bold text-white mb-1.5">
+                起初的愛
+            </h2>
+
+            <!-- 故事敘述文字 -->
+            <p id="story-text" class="story-body text-slate-100/95 font-normal mb-3.5">
+                起初，生命充滿了光與溫暖。創造宇宙的神，原本就渴望與我們親密同行。
+            </p>
+
+            <!-- 動態互動按鈕區 -->
+            <div id="story-actions" class="flex flex-wrap items-center gap-2 sm:gap-2.5">
+                <!-- 由 JS 動態填入對應章節的按鈕 -->
+            </div>
+        </div>
+    </main>
+
+    <!-- 自由欣賞模式下的浮動返回按鈕 -->
+    <button id="btn-show-panel" class="fixed bottom-5 right-5 z-20 hidden glass-btn px-4 py-2.5 rounded-full text-sm font-medium text-white shadow-lg">
+        顯示回應卡片
+    </button>
+
+    <!-- ==========================================================================
+         互動回應彈窗（尾聲：簡短禱告 / 想多了解一下）
+         ========================================================================== -->
+    <div id="modal-overlay" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm transition-opacity">
+        <div class="glass-panel rounded-3xl max-w-lg w-full p-5 sm:p-7 max-h-[82vh] overflow-y-auto no-scrollbar animate-fade-up">
+            <div class="flex items-center justify-between mb-3">
+                <h3 id="modal-title" class="story-title font-bold text-amber-300"></h3>
+                <button id="btn-close-modal" class="glass-btn w-8 h-8 rounded-full flex items-center justify-center text-white text-sm" aria-label="關閉">
+                    ✕
+                </button>
+            </div>
+            <div id="modal-content" class="story-body text-slate-100 space-y-3.5">
+                <!-- 動態內容 -->
+            </div>
+            <div class="mt-5 flex justify-end">
+                <button id="btn-modal-ok" class="btn-primary-glow px-6 py-2.5 rounded-full ui-btn-text font-semibold text-white">
+                    回到旅程
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==========================================================================
+         核心 3D 引擎、音效引擎與故事狀態機腳本
+         ========================================================================== -->
+    <script>
+        (function () {
+            'use strict';
+
+            /* ======================================================================
+               1. 程序化 Web Audio API 音效與配樂引擎（無需外部音檔）
+               ====================================================================== */
+            const AudioEngine = {
+                ctx: null,
+                masterGain: null,
+                padOscs: [],
+                padGain: null,
+                isMuted: false,
+                isStarted: false,
+
+                // 各章節和弦頻率（Hz）
+                chords: {
+                    0: [261.63, 329.63, 392.00, 493.88], // Title: Cmaj7 溫暖
+                    1: [261.63, 329.63, 392.00, 587.33], // Ch1: Cadd9 明亮和諧
+                    2: [220.00, 261.63, 329.63, 392.00], // Ch2: Am7 憂傷孤單
+                    3: [246.94, 293.66, 369.99, 440.00], // Ch3: Bm7 迷惘張力
+                    4: [174.61, 220.00, 261.63, 329.63, 392.00], // Ch4: Fmaj9 宏偉盼望
+                    5: [261.63, 329.63, 392.00, 523.25], // Ch5: C 喜樂新生
+                    6: [261.63, 329.63, 392.00, 493.88, 587.33]  // Epilogue: 平安圓滿
+                },
+
+                init() {
+                    if (this.isStarted) return;
+                    try {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        this.ctx = new AudioCtx();
+                        this.masterGain = this.ctx.createGain();
+                        this.masterGain.gain.value = this.isMuted ? 0 : 0.35;
+                        this.masterGain.connect(this.ctx.destination);
+
+                        // 建立柔和的低通濾波器讓 Pad 音色溫暖如電影配樂
+                        this.filter = this.ctx.createBiquadFilter();
+                        this.filter.type = 'lowpass';
+                        this.filter.frequency.value = 850;
+                        this.filter.connect(this.masterGain);
+
+                        this.padGain = this.ctx.createGain();
+                        this.padGain.gain.value = 0.001;
+                        this.padGain.connect(this.filter);
+
+                        this.isStarted = true;
+                        this.setChapterChord(0);
+                    } catch (e) {
+                        console.warn('Web Audio API 初始化略過:', e);
+                    }
+                },
+
+                resume() {
+                    if (!this.isStarted) this.init();
+                    if (this.ctx && this.ctx.state === 'suspended') {
+                        this.ctx.resume();
+                    }
+                },
+
+                toggleMute() {
+                    this.isMuted = !this.isMuted;
+                    if (this.masterGain && this.ctx) {
+                        this.masterGain.gain.setTargetAtTime(this.isMuted ? 0 : 0.35, this.ctx.currentTime, 0.15);
+                    }
+                    return this.isMuted;
+                },
+
+                setChapterChord(chapterIndex) {
+                    if (!this.isStarted || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const notes = this.chords[chapterIndex] || this.chords[1];
+
+                    // 淡出舊和弦
+                    this.padOscs.forEach(o => {
+                        try {
+                            o.gain.gain.setTargetAtTime(0.0001, now, 0.5);
+                            o.osc.stop(now + 1.8);
+                        } catch (_) {}
+                    });
+                    this.padOscs = [];
+
+                    // 淡入新和弦
+                    this.padGain.gain.setTargetAtTime(0.22, now, 1.0);
+                    notes.forEach((freq, idx) => {
+                        const osc = this.ctx.createOscillator();
+                        const g = this.ctx.createGain();
+                        osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+                        osc.frequency.value = freq * (idx === 0 ? 0.5 : 1); // 低音根音更有電影感
+                        g.gain.setValueAtTime(0.0001, now);
+                        g.gain.linearRampToValueAtTime(0.14 / notes.length, now + 1.2);
+                        osc.connect(g);
+                        g.connect(this.padGain);
+                        osc.start(now);
+                        this.padOscs.push({ osc, gain: g });
+                    });
+                },
+
+                // 溫柔的提示鈴聲
+                playChime(freq = 523.25, duration = 0.8) {
+                    if (!this.isStarted || this.isMuted || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const g = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now);
+                    g.gain.setValueAtTime(0.12, now);
+                    g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+                    osc.connect(g);
+                    g.connect(this.masterGain);
+                    osc.start(now);
+                    osc.stop(now + duration);
+                },
+
+                // 大地裂開低頻震動音效
+                playRumble() {
+                    if (!this.isStarted || this.isMuted || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const g = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(68, now);
+                    osc.frequency.exponentialRampToValueAtTime(28, now + 1.6);
+
+                    const lp = this.ctx.createBiquadFilter();
+                    lp.type = 'lowpass';
+                    lp.frequency.value = 160;
+
+                    g.gain.setValueAtTime(0.01, now);
+                    g.gain.linearRampToValueAtTime(0.28, now + 0.25);
+                    g.gain.exponentialRampToValueAtTime(0.0001, now + 1.8);
+
+                    osc.connect(lp);
+                    lp.connect(g);
+                    g.connect(this.masterGain);
+                    osc.start(now);
+                    osc.stop(now + 1.9);
+                },
+
+                // 橋樑崩塌音效
+                playCrumble() {
+                    if (!this.isStarted || this.isMuted || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    [180, 140, 110].forEach((f, i) => {
+                        const osc = this.ctx.createOscillator();
+                        const g = this.ctx.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(f, now + i * 0.12);
+                        osc.frequency.exponentialRampToValueAtTime(45, now + i * 0.12 + 0.35);
+                        g.gain.setValueAtTime(0.12, now + i * 0.12);
+                        g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.12 + 0.4);
+                        osc.connect(g);
+                        g.connect(this.masterGain);
+                        osc.start(now + i * 0.12);
+                        osc.stop(now + i * 0.12 + 0.42);
+                    });
+                },
+
+                // 十字架降臨的榮耀琶音
+                playMajesticArpeggio() {
+                    if (!this.isStarted || this.isMuted || !this.ctx) return;
+                    const notes = [261.63, 329.63, 392.00, 523.25, 659.25, 783.99];
+                    notes.forEach((n, idx) => {
+                        setTimeout(() => this.playChime(n, 1.5), idx * 140);
+                    });
+                }
+            };
+
+            /* ======================================================================
+               2. Three.js 3D 電影級場景初始化
+               ====================================================================== */
+            const container = document.getElementById('canvas-container');
+            const scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0xfde68a, 0.016);
+
+            const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 220);
+            camera.position.set(0, 6.5, 22);
+
+            const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.1;
+            container.appendChild(renderer.domElement);
+
+            // 漸層天空球（Custom ShaderMaterial，流暢插值上下天色）
+            const skyUniforms = {
+                topColor: { value: new THREE.Color(0x38bdf8) },
+                bottomColor: { value: new THREE.Color(0xfef3c7) }
+            };
+            const skyGeo = new THREE.SphereGeometry(140, 32, 24);
+            const skyMat = new THREE.ShaderMaterial({
+                uniforms: skyUniforms,
+                side: THREE.BackSide,
+                depthWrite: false,
+                vertexShader: `
+                    varying vec3 vWorldPos;
+                    void main() {
+                        vec4 wp = modelMatrix * vec4(position, 1.0);
+                        vWorldPos = wp.xyz;
+                        gl_Position = projectionMatrix * viewMatrix * wp;
+                    }
+                `,
+                fragmentShader: `
+                    uniform vec3 topColor;
+                    uniform vec3 bottomColor;
+                    varying vec3 vWorldPos;
+                    void main() {
+                        float h = normalize(vWorldPos).y;
+                        float t = clamp(h * 1.15 + 0.25, 0.0, 1.0);
+                        gl_FragColor = vec4(mix(bottomColor, topColor, pow(t, 0.75)), 1.0);
+                    }
+                `
+            });
+            const skyDome = new THREE.Mesh(skyGeo, skyMat);
+            scene.add(skyDome);
+
+            // 燈光系統
+            const hemiLight = new THREE.HemisphereLight(0xfffbeb, 0x334155, 0.85);
+            scene.add(hemiLight);
+
+            const dirLight = new THREE.DirectionalLight(0xfff3c4, 1.45);
+            dirLight.position.set(14, 24, 12);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 1024;
+            dirLight.shadow.mapSize.height = 1024;
+            dirLight.shadow.camera.near = 2;
+            dirLight.shadow.camera.far = 70;
+            const d = 18;
+            dirLight.shadow.camera.left = -d;
+            dirLight.shadow.camera.right = d;
+            dirLight.shadow.camera.top = d;
+            dirLight.shadow.camera.bottom = -d;
+            dirLight.shadow.bias = -0.001;
+            scene.add(dirLight);
+
+            /* ======================================================================
+               3. 程式化 3D 美術物件建構（懸崖、草地、樹木、聖光、旅人、十字架）
+               ====================================================================== */
+
+            // 建立風格化懸崖函式
+            function createCliff(isRight) {
+                const group = new THREE.Group();
+
+                // 岩石底座（風格化多面體）
+                const rockGeo = new THREE.CylinderGeometry(5.2, 3.0, 14, 9, 4);
+                const pos = rockGeo.attributes.position;
+                for (let i = 0; i < pos.count; i++) {
+                    const y = pos.getY(i);
+                    const x = pos.getX(i);
+                    const z = pos.getZ(i);
+                    // 讓靠中間的邊緣較為平整，方便第一章無縫相接與後續架橋
+                    const noise = (Math.sin(x * 1.7 + y * 0.9) * Math.cos(z * 1.5)) * 0.45;
+                    if (y < 6.5) {
+                        pos.setX(i, x + noise);
+                        pos.setZ(i, z + noise * 0.8);
+                    }
+                }
+                rockGeo.computeVertexNormals();
+
+                const rockMat = new THREE.MeshStandardMaterial({
+                    color: isRight ? 0x64748b : 0x57534e,
+                    roughness: 0.88,
+                    metalness: 0.05,
+                    flatShading: true
+                });
+                const rockMesh = new THREE.Mesh(rockGeo, rockMat);
+                rockMesh.position.y = -7;
+                rockMesh.receiveShadow = true;
+                rockMesh.castShadow = true;
+                group.add(rockMesh);
+
+                // 頂部草地高原
+                const grassGeo = new THREE.CylinderGeometry(5.35, 5.2, 0.7, 9);
+                const grassMat = new THREE.MeshStandardMaterial({
+                    color: isRight ? 0x4ade80 : 0x22c55e,
+                    roughness: 0.75,
+                    flatShading: true
+                });
+                const grassMesh = new THREE.Mesh(grassGeo, grassMat);
+                grassMesh.position.y = 0;
+                grassMesh.receiveShadow = true;
+                group.add(grassMesh);
+                group.userData.grassMat = grassMat;
+
+                // 點綴風格化松樹
+                const treePositions = isRight
+                    ? [[2.2, 0.35, -2.1], [3.3, 0.35, 1.4], [0.8, 0.35, -3.2], [2.8, 0.35, -0.4]]
+                    : [[-2.3, 0.35, -2.0], [-3.2, 0.35, 1.5], [-1.1, 0.35, 2.8], [-3.4, 0.35, -0.5]];
+
+                treePositions.forEach(([tx, ty, tz], idx) => {
+                    const tree = new THREE.Group();
+                    const trunk = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.12, 0.18, 0.8, 6),
+                        new THREE.MeshStandardMaterial({ color: 0x78350f, flatShading: true })
+                    );
+                    trunk.position.y = 0.4;
+                    trunk.castShadow = true;
+                    tree.add(trunk);
+
+                    const leavesColor = isRight ? 0x16a34a : 0x15803d;
+                    const cone1 = new THREE.Mesh(
+                        new THREE.ConeGeometry(0.75, 1.6, 6),
+                        new THREE.MeshStandardMaterial({ color: leavesColor, flatShading: true })
+                    );
+                    cone1.position.y = 1.4;
+                    cone1.castShadow = true;
+                    tree.add(cone1);
+
+                    const cone2 = new THREE.Mesh(
+                        new THREE.ConeGeometry(0.55, 1.2, 6),
+                        new THREE.MeshStandardMaterial({ color: leavesColor, flatShading: true })
+                    );
+                    cone2.position.y = 2.15;
+                    cone2.castShadow = true;
+                    tree.add(cone2);
+
+                    const scale = 0.75 + (idx % 3) * 0.22;
+                    tree.scale.setScalar(scale);
+                    tree.position.set(tx, ty, tz);
+                    group.add(tree);
+                });
+
+                return group;
+            }
+
+            const leftCliff = createCliff(false);
+            const rightCliff = createCliff(true);
+            // 初始狀態（第一章）：兩塊土地緊密相連
+            leftCliff.position.set(-4.3, 0, 0);
+            rightCliff.position.set(4.3, 0, 0);
+            scene.add(leftCliff);
+            scene.add(rightCliff);
+
+            // 右側懸崖上的「神聖光柱」聖殿（代表神的愛與同在）
+            const sanctuaryGroup = new THREE.Group();
+            sanctuaryGroup.position.set(1.6, 0.35, 0);
+
+            const beamGeo = new THREE.CylinderGeometry(0.7, 1.45, 18, 24, 1, true);
+            const beamMat = new THREE.MeshBasicMaterial({
+                color: 0xfef08a,
+                transparent: true,
+                opacity: 0.28,
+                side: THREE.DoubleSide,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            const lightBeam = new THREE.Mesh(beamGeo, beamMat);
+            lightBeam.position.y = 9;
+            sanctuaryGroup.add(lightBeam);
+
+            const coreOrb = new THREE.Mesh(
+                new THREE.SphereGeometry(0.55, 24, 24),
+                new THREE.MeshBasicMaterial({ color: 0xfffbeb })
+            );
+            coreOrb.position.y = 1.8;
+            sanctuaryGroup.add(coreOrb);
+
+            const haloRing = new THREE.Mesh(
+                new THREE.TorusGeometry(1.1, 0.04, 12, 36),
+                new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.75 })
+            );
+            haloRing.rotation.x = Math.PI / 2;
+            haloRing.position.y = 0.2;
+            sanctuaryGroup.add(haloRing);
+
+            const sanctuaryLight = new THREE.PointLight(0xfde047, 2.2, 16);
+            sanctuaryLight.position.set(0, 2.2, 0);
+            sanctuaryGroup.add(sanctuaryLight);
+
+            rightCliff.add(sanctuaryGroup);
+
+            // 旅人角色（風格化溫暖發光旅人）
+            const traveler = new THREE.Group();
+            const cloakMat = new THREE.MeshStandardMaterial({
+                color: 0xfffbeb,
+                emissive: 0xf59e0b,
+                emissiveIntensity: 0.35,
+                roughness: 0.4
+            });
+            const bodyMesh = new THREE.Mesh(new THREE.ConeGeometry(0.38, 1.15, 12), cloakMat);
+            bodyMesh.position.y = 0.58;
+            bodyMesh.castShadow = true;
+            traveler.add(bodyMesh);
+
+            const headMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(0.24, 16, 16),
+                new THREE.MeshStandardMaterial({
+                    color: 0xffffff,
+                    emissive: 0xfde68a,
+                    emissiveIntensity: 0.75
+                })
+            );
+            headMesh.position.y = 1.32;
+            traveler.add(headMesh);
+
+            const travelerLight = new THREE.PointLight(0xfef08a, 1.1, 6);
+            travelerLight.position.set(0, 1.2, 0.3);
+            traveler.add(travelerLight);
+
+            traveler.position.set(-2.2, 0.35, 0);
+            scene.add(traveler);
+
+            // 峽谷底部的流動迷霧
+            const mistGroup = new THREE.Group();
+            const mistMat = new THREE.MeshBasicMaterial({
+                color: 0x1e293b,
+                transparent: true,
+                opacity: 0.0,
+                depthWrite: false
+            });
+            for (let i = 0; i < 4; i++) {
+                const plane = new THREE.Mesh(new THREE.PlaneGeometry(45, 22), mistMat);
+                plane.rotation.x = -Math.PI / 2;
+                plane.position.y = -4.5 - i * 1.4;
+                mistGroup.add(plane);
+            }
+            scene.add(mistGroup);
+
+            // 懸浮光塵粒子系統
+            const particleCount = 160;
+            const pPositions = new Float32Array(particleCount * 3);
+            const pSpeeds = new Float32Array(particleCount);
+            for (let i = 0; i < particleCount; i++) {
+                pPositions[i * 3] = (Math.random() - 0.5) * 32;
+                pPositions[i * 3 + 1] = Math.random() * 14 - 3;
+                pPositions[i * 3 + 2] = (Math.random() - 0.5) * 16;
+                pSpeeds[i] = 0.25 + Math.random() * 0.6;
+            }
+            const particleGeo = new THREE.BufferGeometry();
+            particleGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
+            const particleMat = new THREE.PointsMaterial({
+                color: 0xfef08a,
+                size: 0.16,
+                transparent: true,
+                opacity: 0.75,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            const particles = new THREE.Points(particleGeo, particleMat);
+            scene.add(particles);
+
+            /* ======================================================================
+               4. 第四章：愛的橋樑（3D 十字架與天降聖光）
+               ====================================================================== */
+            const crossBridgeGroup = new THREE.Group();
+            // 橫跨鴻溝的主木樑（沿 X 軸）
+            const woodMat = new THREE.MeshStandardMaterial({
+                color: 0x92400e,
+                emissive: 0xd97706,
+                emissiveIntensity: 0.28,
+                roughness: 0.55,
+                metalness: 0.15
+            });
+            const mainBeam = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.45, 1.35), woodMat);
+            mainBeam.castShadow = true;
+            mainBeam.receiveShadow = true;
+            crossBridgeGroup.add(mainBeam);
+
+            // 十字架的橫臂（沿 Z 軸，呈現立體十字架造型）
+            const crossArm = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.42, 4.8), woodMat);
+            crossArm.position.set(1.6, 0, 0);
+            crossArm.castShadow = true;
+            crossArm.receiveShadow = true;
+            crossBridgeGroup.add(crossArm);
+
+            // 金色發光邊緣光條
+            const glowEdgeMat = new THREE.MeshBasicMaterial({
+                color: 0xfde047,
+                transparent: true,
+                opacity: 0.85
+            });
+            const edge1 = new THREE.Mesh(new THREE.BoxGeometry(10.85, 0.08, 0.08), glowEdgeMat);
+            edge1.position.set(0, 0.24, 0.68);
+            const edge2 = edge1.clone();
+            edge2.position.z = -0.68;
+            crossBridgeGroup.add(edge1, edge2);
+
+            // 十字架降臨時的聖光柱
+            const crossGodRay = new THREE.Mesh(
+                new THREE.CylinderGeometry(1.2, 3.8, 26, 24, 1, true),
+                new THREE.MeshBasicMaterial({
+                    color: 0xfef08a,
+                    transparent: true,
+                    opacity: 0.0,
+                    side: THREE.DoubleSide,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                })
+            );
+            crossGodRay.position.set(0, 12, 0);
+            scene.add(crossGodRay);
+
+            // 初始隱藏於高空
+            crossBridgeGroup.position.set(0, 22, 0);
+            crossBridgeGroup.visible = false;
+            scene.add(crossBridgeGroup);
+
+            // 第五章：旅人走過後綻放的光花陣列
+            const bloomFlowers = [];
+            function spawnBloomFlower(x, z) {
+                const flower = new THREE.Mesh(
+                    new THREE.OctahedronGeometry(0.16, 0),
+                    new THREE.MeshBasicMaterial({ color: 0xfef08a })
+                );
+                flower.position.set(x, 0.55, z + (Math.random() - 0.5) * 0.7);
+                flower.scale.setScalar(0.01);
+                scene.add(flower);
+                bloomFlowers.push({ mesh: flower, age: 0 });
+            }
+
+            /* ======================================================================
+               5. 第三章：人的嘗試（4 種會崩塌/消散的橋樑動畫）
+               ====================================================================== */
+            const attemptGroup = new THREE.Group();
+            scene.add(attemptGroup);
+            let activeAttempt = null;
+            const triedMethods = new Set();
+
+            function clearAttempt() {
+                while (attemptGroup.children.length > 0) {
+                    const obj = attemptGroup.children[0];
+                    if (obj.geometry) obj.geometry.dispose();
+                    attemptGroup.remove(obj);
+                }
+                activeAttempt = null;
+            }
+
+            function triggerHumanAttempt(type) {
+                clearAttempt();
+                triedMethods.add(type);
+                AudioEngine.playChime(392, 0.4);
+
+                const pieces = [];
+                const startX = -3.8; // 左懸崖邊緣
+                const count = 6;
+
+                for (let i = 0; i < count; i++) {
+                    let mesh;
+                    if (type === 'works') {
+                        // 行善積德：石拱塊
+                        mesh = new THREE.Mesh(
+                            new THREE.BoxGeometry(0.85, 0.38, 1.1),
+                            new THREE.MeshStandardMaterial({ color: 0x94a3b8, flatShading: true })
+                        );
+                    } else if (type === 'wealth') {
+                        // 財富成就：閃亮金柱
+                        mesh = new THREE.Mesh(
+                            new THREE.CylinderGeometry(0.32, 0.38, 1.2, 8),
+                            new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.75, roughness: 0.2 })
+                        );
+                    } else if (type === 'morality') {
+                        // 道德自律：潔白幾何階梯
+                        mesh = new THREE.Mesh(
+                            new THREE.BoxGeometry(0.75, 0.14, 1.0),
+                            new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 })
+                        );
+                    } else {
+                        // 科學理性：半透明大理石浮階
+                        mesh = new THREE.Mesh(
+                            new THREE.CylinderGeometry(0.45, 0.45, 0.18, 6),
+                            new THREE.MeshStandardMaterial({ color: 0xc4b5fd, transparent: true, opacity: 0.85 })
+                        );
+                    }
+
+                    mesh.position.set(startX + i * 0.92, 0.25, 0);
+                    mesh.scale.setScalar(0.01);
+                    attemptGroup.add(mesh);
+                    pieces.push({
+                        mesh,
+                        index: i,
+                        velY: 0,
+                        rotSpeed: (Math.random() - 0.5) * 3.5
+                    });
+                }
+
+                activeAttempt = {
+                    type,
+                    pieces,
+                    timer: 0,
+                    crumbled: false
+                };
+
+                // 更新敘述文字回饋
+                const feedbackMap = {
+                    works: '努力行善積德的心意很美好，卻始終是出於「功德換回報」的功利主義，使一切善行都被抹上不光彩的動機⋯',
+                    wealth: '財富與成就能換來一時的掌聲與地位，卻無法買到永恆的平安與滿足；因懼怕擁有所失去的一切反倒陷入更黑暗的深淵⋯',
+                    morality: '靠著「道德與自律」試圖做到最好，但外在環境與內在限制都總讓我們力不從心，越是努力卻越發覺自己其實不可能完美⋯',
+                    philosophy: '科學理性與知識文明雖然能解答物質世界的運作規律，卻始終無法真正解決人類靈性深處需要、生命誕生與死亡去向等問題⋯'
+                };
+                document.getElementById('story-text').textContent = feedbackMap[type];
+                renderChapter3Actions();
+            }
+
+            /* ======================================================================
+               6. 情緒光影調色盤與攝影機狀態機
+               ====================================================================== */
+            const palettes = {
+                0: { // 序幕：溫暖晨光
+                    skyTop: new THREE.Color(0x38bdf8),
+                    skyBot: new THREE.Color(0xfef3c7),
+                    fogColor: new THREE.Color(0xfde68a),
+                    fogDensity: 0.013,
+                    dirColor: new THREE.Color(0xfff3c4),
+                    dirInt: 1.5,
+                    hemiInt: 0.9,
+                    mistOp: 0.0,
+                    pColor: new THREE.Color(0xfef08a)
+                },
+                1: { // 第一章：起初的愛
+                    skyTop: new THREE.Color(0x60a5fa),
+                    skyBot: new THREE.Color(0xfde68a),
+                    fogColor: new THREE.Color(0xfef3c7),
+                    fogDensity: 0.012,
+                    dirColor: new THREE.Color(0xfffbeb),
+                    dirInt: 1.55,
+                    hemiInt: 0.95,
+                    mistOp: 0.0,
+                    pColor: new THREE.Color(0xfef08a)
+                },
+                2: { // 第二章：裂縫與隔絕（冷冽深藍暮色）
+                    skyTop: new THREE.Color(0x0f172a),
+                    skyBot: new THREE.Color(0x312e81),
+                    fogColor: new THREE.Color(0x1e293b),
+                    fogDensity: 0.024,
+                    dirColor: new THREE.Color(0x94a3b8),
+                    dirInt: 0.75,
+                    hemiInt: 0.45,
+                    mistOp: 0.55,
+                    pColor: new THREE.Color(0x94a3b8)
+                },
+                3: { // 第三章：人的嘗試（幽暗微紫）
+                    skyTop: new THREE.Color(0x1e1b4b),
+                    skyBot: new THREE.Color(0x334155),
+                    fogColor: new THREE.Color(0x1e293b),
+                    fogDensity: 0.022,
+                    dirColor: new THREE.Color(0xa5b4fc),
+                    dirInt: 0.85,
+                    hemiInt: 0.5,
+                    mistOp: 0.5,
+                    pColor: new THREE.Color(0xcbd5e1)
+                },
+                4: { // 第四章：愛的橋樑（破雲金光）
+                    skyTop: new THREE.Color(0x1d4ed8),
+                    skyBot: new THREE.Color(0xf59e0b),
+                    fogColor: new THREE.Color(0xfcd34d),
+                    fogDensity: 0.014,
+                    dirColor: new THREE.Color(0xfde047),
+                    dirInt: 1.8,
+                    hemiInt: 0.95,
+                    mistOp: 0.18,
+                    pColor: new THREE.Color(0xfde047)
+                },
+                5: { // 第五章：跨越與新生（燦爛朝陽）
+                    skyTop: new THREE.Color(0x0284c7),
+                    skyBot: new THREE.Color(0xfef08a),
+                    fogColor: new THREE.Color(0xfef9c3),
+                    fogDensity: 0.011,
+                    dirColor: new THREE.Color(0xfffbeb),
+                    dirInt: 1.75,
+                    hemiInt: 1.05,
+                    mistOp: 0.08,
+                    pColor: new THREE.Color(0xffffff)
+                },
+                6: { // 尾聲：平安與永恆
+                    skyTop: new THREE.Color(0x38bdf8),
+                    skyBot: new THREE.Color(0xffedd5),
+                    fogColor: new THREE.Color(0xfef3c7),
+                    fogDensity: 0.010,
+                    dirColor: new THREE.Color(0xfffbeb),
+                    dirInt: 1.65,
+                    hemiInt: 1.05,
+                    mistOp: 0.05,
+                    pColor: new THREE.Color(0xfef08a)
+                }
+            };
+
+            let currentChapter = 0; // 0 = Title, 1..5 = Chapters, 6 = Epilogue
+            let targetPalette = palettes[0];
+            let targetLeftX = -4.3;
+            let targetRightX = 4.3;
+            let targetCrossY = 22;
+            let crossVisible = false;
+            let cameraShake = 0;
+
+            // 旅人跨橋進度（0 = 左懸崖, 1 = 右懸崖聖殿）
+            let walkProgress = 0;
+            let isWalking = false;
+            let lastFlowerX = -999;
+
+            // 攝影機目標位置與使用者拖曳偏移
+            const camBasePos = new THREE.Vector3(0, 6.2, 22);
+            const camBaseLook = new THREE.Vector3(0, 1.5, 0);
+            let orbitYaw = 0;
+            let orbitPitch = 0;
+            let isDragging = false;
+            let lastPointerX = 0;
+            let lastPointerY = 0;
+
+            // 根據螢幕比例（手機直向 vs 平板/電腦橫向）自動調整攝影機距離，確保兩座懸崖完整入鏡
+            function getResponsiveDistance(baseZ) {
+                const aspect = window.innerWidth / window.innerHeight;
+                if (aspect < 0.75) return baseZ * 1.48; // 手機直向拉遠一點
+                if (aspect < 1.1) return baseZ * 1.22;  // 平板直向
+                return baseZ;
+            }
+
+            /* ======================================================================
+               7. 章節切換與 UI 內容管理
+               ====================================================================== */
+            const titleScreen = document.getElementById('title-screen');
+            const storyDock = document.getElementById('story-dock');
+            const progressDots = document.getElementById('progress-dots');
+            const chapterBadge = document.getElementById('chapter-badge');
+            const storyHeading = document.getElementById('story-heading');
+            const storyText = document.getElementById('story-text');
+            const storyActions = document.getElementById('story-actions');
+            const labelHuman = document.getElementById('label-human');
+            const labelGod = document.getElementById('label-god');
+            const btnShowPanel = document.getElementById('btn-show-panel');
+
+            function updateProgressDots() {
+                document.querySelectorAll('.chapter-dot').forEach(dot => {
+                    const ch = parseInt(dot.dataset.chapter, 10);
+                    if (ch === currentChapter) {
+                        dot.classList.remove('bg-white/40', 'w-2.5');
+                        dot.classList.add('bg-amber-400', 'w-6');
+                    } else if (ch < currentChapter) {
+                        dot.classList.remove('bg-white/40', 'w-6');
+                        dot.classList.add('bg-amber-200/80', 'w-2.5');
+                    } else {
+                        dot.classList.remove('bg-amber-400', 'bg-amber-200/80', 'w-6');
+                        dot.classList.add('bg-white/40', 'w-2.5');
+                    }
+                });
+            }
+
+            function goToChapter(ch) {
+                currentChapter = ch;
+                targetPalette = palettes[ch] || palettes[1];
+                AudioEngine.setChapterChord(ch);
+                clearAttempt();
+                isWalking = false;
+                btnShowPanel.classList.add('hidden');
+
+                if (ch === 0) {
+                    // 回到序幕標題畫面
+                    titleScreen.classList.remove('opacity-0', 'pointer-events-none');
+                    storyDock.classList.add('opacity-0', 'pointer-events-none', 'translate-y-4');
+                    progressDots.classList.add('opacity-0');
+                    targetLeftX = -4.3;
+                    targetRightX = 4.3;
+                    traveler.position.set(-2.2, 0.35, 0);
+                    crossVisible = false;
+                    crossBridgeGroup.visible = false;
+                    targetCrossY = 22;
+                    walkProgress = 0;
+                    camBasePos.set(0, 6.2, getResponsiveDistance(21));
+                    camBaseLook.set(0, 1.5, 0);
+                    return;
+                }
+
+                // 進入故事章節
+                titleScreen.classList.add('opacity-0', 'pointer-events-none');
+                storyDock.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-4');
+                progressDots.classList.remove('opacity-0');
+                updateProgressDots();
+
+                if (ch === 1) {
+                    targetLeftX = -4.3;
+                    targetRightX = 4.3;
+                    traveler.position.set(-2.2, 0.35, 0);
+                    crossVisible = false;
+                    crossBridgeGroup.visible = false;
+                    targetCrossY = 22;
+                    walkProgress = 0;
+                    camBasePos.set(0, 5.5, getResponsiveDistance(18));
+                    camBaseLook.set(0, 1.3, 0);
+
+                    chapterBadge.textContent = '第一章 · 起初';
+                    storyHeading.textContent = '起初的愛與同在';
+                    storyText.textContent = '起初，生命充滿了溫暖與光彩。創造世界的神，原本就渴望與我們親密同行，讓我們活在愛與平安之中。';
+                    storyActions.innerHTML = `
+                        <button id="act-ch1-next" class="btn-primary-glow px-6 py-2.5 rounded-full ui-btn-text font-semibold text-white cursor-pointer">
+                            然而，後來發生了什麼？ →
+                        </button>
+                    `;
+                    document.getElementById('act-ch1-next').onclick = () => {
+                        AudioEngine.playRumble();
+                        cameraShake = 0.65;
+                        goToChapter(2);
+                    };
+                }
+                else if (ch === 2) {
+                    targetLeftX = -8.4;
+                    targetRightX = 8.4;
+                    traveler.position.set(-5.2, 0.35, 0);
+                    crossVisible = false;
+                    crossBridgeGroup.visible = false;
+                    targetCrossY = 22;
+                    walkProgress = 0;
+                    camBasePos.set(0, 6.8, getResponsiveDistance(24));
+                    camBaseLook.set(0, 0.8, 0);
+
+                    chapterBadge.textContent = '第二章 · 隔絕';
+                    storyHeading.textContent = '裂縫與深淵';
+                    storyText.textContent = '因為人選擇了自我中心、任意而行（聖經稱之為「罪」），我們與神之間裂開了一道深不見底的鴻溝，心靈也因此常感到孤單與空虛。';
+                    storyActions.innerHTML = `
+                        <button id="act-ch2-next" class="btn-primary-glow px-6 py-2.5 rounded-full ui-btn-text font-semibold text-white cursor-pointer">
+                            我們試著跨越看看 →
+                        </button>
+                    `;
+                    document.getElementById('act-ch2-next').onclick = () => {
+                        AudioEngine.playChime(330, 0.5);
+                        goToChapter(3);
+                    };
+                }
+                else if (ch === 3) {
+                    targetLeftX = -8.4;
+                    targetRightX = 8.4;
+                    traveler.position.set(-5.2, 0.35, 0);
+                    crossVisible = false;
+                    crossBridgeGroup.visible = false;
+                    targetCrossY = 22;
+                    camBasePos.set(-1.0, 6.2, getResponsiveDistance(23));
+                    camBaseLook.set(0, 0.5, 0);
+
+                    chapterBadge.textContent = '第三章 · 尋找';
+                    storyHeading.textContent = '人的嘗試';
+                    storyText.textContent = '我們很想靠自己回到平安與愛裡。請點選下方不同的方式，看看它們能否跨越這道鴻溝：';
+                    renderChapter3Actions();
+                }
+                else if (ch === 4) {
+                    targetLeftX = -8.4;
+                    targetRightX = 8.4;
+                    traveler.position.set(-5.2, 0.35, 0);
+                    crossVisible = true;
+                    crossBridgeGroup.visible = true;
+                    crossBridgeGroup.position.y = 18;
+                    targetCrossY = 0.15;
+                    camBasePos.set(0, 7.2, getResponsiveDistance(23));
+                    camBaseLook.set(0, 1.4, 0);
+                    AudioEngine.playMajesticArpeggio();
+
+                    chapterBadge.textContent = '第四章 · 盼望';
+                    storyHeading.textContent = '愛的橋樑：十字架';
+                    storyText.textContent = '人無法靠自己越過深淵，但神卻主動向我們伸出援手。祂差派耶穌來到世上，在十字架上承擔我們的過犯，親手為我們搭起一座回家的橋樑。';
+                    storyActions.innerHTML = `
+                        <button id="act-ch4-next" class="btn-primary-glow pulse-glow px-6 py-2.5 rounded-full ui-btn-text font-semibold text-white cursor-pointer">
+                            踏上這座恩典之橋 →
+                        </button>
+                    `;
+                    document.getElementById('act-ch4-next').onclick = () => {
+                        AudioEngine.playChime(523.25, 0.6);
+                        goToChapter(5);
+                    };
+                }
+                else if (ch === 5) {
+                    targetLeftX = -8.4;
+                    targetRightX = 8.4;
+                    crossVisible = true;
+                    crossBridgeGroup.visible = true;
+                    targetCrossY = 0.15;
+                    walkProgress = 0;
+                    lastFlowerX = -999;
+
+                    chapterBadge.textContent = '第五章 · 回應';
+                    storyHeading.textContent = '跨越與新生';
+                    storyText.textContent = '橋樑已經預備好了，但神尊重我們的自由選擇。請「按住」下方按鈕（或連續點擊），陪伴旅人一步步走過十字架，走向永恆的愛。';
+                    storyActions.innerHTML = `
+                        <button id="btn-walk-bridge" class="btn-primary-glow pulse-glow px-7 py-3 rounded-full ui-btn-text font-bold text-white cursor-pointer select-none">
+                            按住 · 踏上恩典之路
+                        </button>
+                        <div class="flex-1 min-w-[120px] h-2.5 bg-white/15 rounded-full overflow-hidden">
+                            <div id="walk-progress-bar" class="h-full bg-gradient-to-r from-amber-300 to-yellow-100 w-0 transition-all duration-100"></div>
+                        </div>
+                    `;
+
+                    const walkBtn = document.getElementById('btn-walk-bridge');
+                    const startWalk = (e) => {
+                        e.preventDefault();
+                        isWalking = true;
+                    };
+                    const stopWalk = () => { isWalking = false; };
+
+                    walkBtn.addEventListener('mousedown', startWalk);
+                    walkBtn.addEventListener('touchstart', startWalk, { passive: false });
+                    window.addEventListener('mouseup', stopWalk);
+                    window.addEventListener('touchend', stopWalk);
+                    // 也支援單次點擊往前走一段，照顧長輩操作習慣
+                    walkBtn.addEventListener('click', () => {
+                        if (currentChapter === 5 && walkProgress < 1) {
+                            walkProgress = Math.min(1, walkProgress + 0.22);
+                            AudioEngine.playChime(440 + walkProgress * 300, 0.4);
+                        }
+                    });
+                }
+                else if (ch === 6) {
+                    targetLeftX = -8.4;
+                    targetRightX = 8.4;
+                    crossVisible = true;
+                    crossBridgeGroup.visible = true;
+                    targetCrossY = 0.15;
+                    walkProgress = 1;
+                    traveler.position.set(8.4 + 0.2, 0.35, 0);
+                    camBasePos.set(4.5, 6.0, getResponsiveDistance(19));
+                    camBaseLook.set(2.5, 1.5, 0);
+                    AudioEngine.playMajesticArpeggio();
+
+                    chapterBadge.textContent = '尾聲 · 心的回應';
+                    storyHeading.textContent = '歡迎回到愛的懷抱';
+                    storyText.textContent = '這份愛是一份白白的禮物，不需要你先變得完美。無論你現在處於人生的哪個階段，神都樂意傾聽你、陪伴你。';
+                    storyActions.innerHTML = `
+                        <button id="act-prayer" class="btn-primary-glow px-5 py-2.5 rounded-full ui-btn-text font-semibold text-white cursor-pointer">
+                            我願意接受這份愛 (簡短禱告)
+                        </button>
+                        <button id="act-qa" class="glass-btn px-4 py-2.5 rounded-full ui-btn-text font-medium text-white cursor-pointer">
+                            我想多了解一下
+                        </button>
+                        <button id="act-explore" class="glass-btn px-4 py-2.5 rounded-full ui-btn-text font-medium text-amber-200 cursor-pointer">
+                            自由欣賞風景
+                        </button>
+                    `;
+
+                    document.getElementById('act-prayer').onclick = () => openModal('prayer');
+                    document.getElementById('act-qa').onclick = () => openModal('qa');
+                    document.getElementById('act-explore').onclick = () => {
+                        storyDock.classList.add('opacity-0', 'pointer-events-none', 'translate-y-4');
+                        btnShowPanel.classList.remove('hidden');
+                    };
+                }
+            }
+
+            function renderChapter3Actions() {
+                const methods = [
+                    { id: 'works', label: '行善積德' },
+                    { id: 'wealth', label: '財富成就' },
+                    { id: 'morality', label: '道德自律' },
+                    { id: 'philosophy', label: '科學理性' }
+                ];
+
+                let html = methods.map(m => {
+                    const tried = triedMethods.has(m.id);
+                    return `
+                        <button data-method="${m.id}" class="attempt-btn glass-btn px-3.5 py-2 rounded-full ui-btn-text font-medium ${tried ? 'border-amber-300/60 text-amber-200' : 'text-white'} cursor-pointer">
+                            ${tried ? '✓ ' : ''}${m.label}
+                        </button>
+                    `;
+                }).join('');
+
+                // 只要嘗試過至少一次，或隨時都提供溫和的下一步按鈕
+                html += `
+                    <button id="act-ch3-hope" class="btn-primary-glow px-5 py-2 rounded-full ui-btn-text font-semibold text-white cursor-pointer ml-auto">
+                        看見神的預備 →
+                    </button>
+                `;
+
+                storyActions.innerHTML = html;
+
+                document.querySelectorAll('.attempt-btn').forEach(btn => {
+                    btn.onclick = () => triggerHumanAttempt(btn.dataset.method);
+                });
+                document.getElementById('act-ch3-hope').onclick = () => goToChapter(4);
+            }
+
+            /* ======================================================================
+               8. 尾聲互動彈窗（簡短禱告 / 常見問題）
+               ====================================================================== */
+            const modalOverlay = document.getElementById('modal-overlay');
+            const modalTitle = document.getElementById('modal-title');
+            const modalContent = document.getElementById('modal-content');
+
+            function openModal(type) {
+                AudioEngine.playChime(587.33, 0.5);
+                if (type === 'prayer') {
+                    modalTitle.textContent = '一段真誠的簡短禱告';
+                    modalContent.innerHTML = `
+                        <p class="text-amber-100/90 text-sm">你可以按自己的節奏，在心裡輕聲對神說：</p>
+                        <div class="p-4 rounded-2xl bg-white/10 border border-amber-300/30 space-y-2.5 leading-relaxed">
+                            <p>「親愛的天父，謝謝祢一直愛著我，也謝謝耶穌在十字架上為我搭起回家的橋樑。」</p>
+                            <p>「我承認我無法單靠自己跨越生命的裂縫，今天我願意打開心門，接受祢的愛與饒恕。」</p>
+                            <p>「求祢牽著我的手，陪伴我走往後的每一天，賜給我真正的平安與新生。阿們。」</p>
+                        </div>
+                        <p class="text-xs text-slate-300">如果你剛才真誠地作了這個禱告，歡迎與分享這個網頁給你的朋友聊聊，一起慶祝這份新生命的開始！</p>
+                    `;
+                } else {
+                    modalTitle.textContent = '關於這份愛的 3 個小問題';
+                    modalContent.innerHTML = `
+                        <div class="p-3.5 rounded-2xl bg-white/10 border border-white/15">
+                            <h4 class="font-bold text-amber-200 mb-1">1. 為什麼需要耶穌？好人不能靠自己嗎？</h4>
+                            <p class="text-slate-100/90">行善與自律都非常寶貴，但就像再好的修補也無法完全抹去過去的傷痕，耶穌的愛不是要否定我們的努力，而是補上我們靠自己無法跨越的那段距離。</p>
+                        </div>
+                        <div class="p-3.5 rounded-2xl bg-white/10 border border-white/15">
+                            <h4 class="font-bold text-amber-200 mb-1">2. 接受這份愛，生活會變得很多規條嗎？</h4>
+                            <p class="text-slate-100/90">信仰的核心不是冰冷的規條，而是一段「愛的關係」。就像回到家一樣，你不需要先變得完美才能回家，而是回家之後，在愛裡慢慢成長。</p>
+                        </div>
+                        <div class="p-3.5 rounded-2xl bg-white/10 border border-white/15">
+                            <h4 class="font-bold text-amber-200 mb-1">3. 我現在還沒準備好，可以再想想嗎？</h4>
+                            <p class="text-slate-100/90">當然可以！神非常尊重每個人的步伐。你可以隨時再打開這個畫面重溫，或向身邊的基督徒朋友聊聊你的想法。</p>
+                        </div>
+                    `;
+                }
+                modalOverlay.classList.remove('hidden');
+                modalOverlay.classList.add('flex');
+            }
+
+            function closeModal() {
+                modalOverlay.classList.add('hidden');
+                modalOverlay.classList.remove('flex');
+            }
+
+            document.getElementById('btn-close-modal').onclick = closeModal;
+            document.getElementById('btn-modal-ok').onclick = closeModal;
+            modalOverlay.addEventListener('click', (e) => {
+                if (e.target === modalOverlay) closeModal();
+            });
+
+            btnShowPanel.onclick = () => {
+                btnShowPanel.classList.add('hidden');
+                storyDock.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-4');
+            };
+
+            /* ======================================================================
+               9. 頂部工具列與跨設備觸控/滑鼠事件綁定
+               ====================================================================== */
+            document.getElementById('btn-start-journey').onclick = () => {
+                AudioEngine.resume();
+                AudioEngine.playChime(523.25, 0.8);
+                goToChapter(1);
+            };
+
+            // 大字版開關
+            const btnFont = document.getElementById('btn-font-toggle');
+            const fontLabel = document.getElementById('font-toggle-label');
+            btnFont.onclick = () => {
+                const isLarge = document.body.classList.toggle('large-text');
+                fontLabel.textContent = isLarge ? '標準字體' : '大字版';
+                btnFont.classList.toggle('border-amber-300', isLarge);
+                btnFont.classList.toggle('text-amber-200', isLarge);
+            };
+
+            // 音效開關
+            const btnAudio = document.getElementById('btn-audio-toggle');
+            const audioIcon = document.getElementById('audio-icon');
+            btnAudio.onclick = () => {
+                AudioEngine.resume();
+                const muted = AudioEngine.toggleMute();
+                audioIcon.textContent = muted ? '🔇' : '🔊';
+            };
+
+            // 重新開始（即時無確認彈窗重置）
+            document.getElementById('btn-reset').onclick = () => {
+                triedMethods.clear();
+                bloomFlowers.forEach(f => scene.remove(f.mesh));
+                bloomFlowers.length = 0;
+                orbitYaw = 0;
+                orbitPitch = 0;
+                closeModal();
+                goToChapter(0);
+            };
+
+            // 章節進度點快速切換
+            document.querySelectorAll('.chapter-dot').forEach(dot => {
+                dot.onclick = () => {
+                    AudioEngine.resume();
+                    goToChapter(parseInt(dot.dataset.chapter, 10));
+                };
+            });
+
+            // 觸控與滑鼠拖曳微調視角
+            const domEl = renderer.domElement;
+            domEl.addEventListener('pointerdown', (e) => {
+                isDragging = true;
+                lastPointerX = e.clientX;
+                lastPointerY = e.clientY;
+            });
+            window.addEventListener('pointermove', (e) => {
+                if (!isDragging) return;
+                const dx = e.clientX - lastPointerX;
+                const dy = e.clientY - lastPointerY;
+                lastPointerX = e.clientX;
+                lastPointerY = e.clientY;
+                orbitYaw = THREE.MathUtils.clamp(orbitYaw - dx * 0.0045, -0.75, 0.75);
+                orbitPitch = THREE.MathUtils.clamp(orbitPitch + dy * 0.003, -0.25, 0.45);
+            });
+            window.addEventListener('pointerup', () => { isDragging = false; });
+
+            // 視窗縮放響應式處理
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                camBasePos.z = getResponsiveDistance(currentChapter === 1 ? 18 : 23);
+            });
+
+            /* ======================================================================
+               10. 3D 空間投影至 2D 標籤輔助函式
+               ====================================================================== */
+            function updateWorldLabel(el, worldPos, visible) {
+                if (!visible) {
+                    el.style.opacity = '0';
+                    return;
+                }
+                const v = worldPos.clone().project(camera);
+                if (v.z > 1) {
+                    el.style.opacity = '0';
+                    return;
+                }
+                const x = (v.x * 0.5 + 0.5) * window.innerWidth;
+                const y = (-v.y * 0.5 + 0.5) * window.innerHeight;
+                el.style.left = `${x}px`;
+                el.style.top = `${y}px`;
+                el.style.opacity = '1';
+            }
+
+            /* ======================================================================
+               11. 主動畫迴圈 (requestAnimationFrame)
+               ====================================================================== */
+            const clock = new THREE.Clock();
+
+            function animate() {
+                requestAnimationFrame(animate);
+                const dt = Math.min(clock.getDelta(), 0.05);
+                const elapsed = clock.getElapsedTime();
+
+                // 1. 平滑插值光影與天色（情感漸變核心）
+                const lerpSpeed = dt * 2.2;
+                skyUniforms.topColor.value.lerp(targetPalette.skyTop, lerpSpeed);
+                skyUniforms.bottomColor.value.lerp(targetPalette.skyBot, lerpSpeed);
+                scene.fog.color.lerp(targetPalette.fogColor, lerpSpeed);
+                scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, targetPalette.fogDensity, lerpSpeed);
+                dirLight.color.lerp(targetPalette.dirColor, lerpSpeed);
+                dirLight.intensity = THREE.MathUtils.lerp(dirLight.intensity, targetPalette.dirInt, lerpSpeed);
+                hemiLight.intensity = THREE.MathUtils.lerp(hemiLight.intensity, targetPalette.hemiInt, lerpSpeed);
+                mistMat.opacity = THREE.MathUtils.lerp(mistMat.opacity, targetPalette.mistOp, lerpSpeed);
+                particleMat.color.lerp(targetPalette.pColor, lerpSpeed);
+
+                // 2. 懸崖平滑分離或合併
+                leftCliff.position.x = THREE.MathUtils.lerp(leftCliff.position.x, targetLeftX, dt * 2.4);
+                rightCliff.position.x = THREE.MathUtils.lerp(rightCliff.position.x, targetRightX, dt * 2.4);
+
+                // 3. 聖殿光球與光環呼吸動畫
+                coreOrb.position.y = 1.85 + Math.sin(elapsed * 2.1) * 0.15;
+                haloRing.rotation.z = elapsed * 0.4;
+                beamMat.opacity = 0.24 + Math.sin(elapsed * 1.5) * 0.06;
+
+                // 4. 十字架降臨動畫
+                if (crossVisible) {
+                    crossBridgeGroup.position.y = THREE.MathUtils.lerp(crossBridgeGroup.position.y, targetCrossY, dt * 1.8);
+                    const rayTarget = currentChapter === 4 ? 0.22 : 0.0;
+                    crossGodRay.material.opacity = THREE.MathUtils.lerp(crossGodRay.material.opacity, rayTarget, dt * 1.5);
+                } else {
+                    crossGodRay.material.opacity = THREE.MathUtils.lerp(crossGodRay.material.opacity, 0, dt * 3);
+                }
+
+                // 5. 第三章人的嘗試橋樑伸展與崩塌動畫
+                if (activeAttempt) {
+                    activeAttempt.timer += dt;
+                    const t = activeAttempt.timer;
+
+                    if (t < 1.35) {
+                        // 依序伸展出來
+                        activeAttempt.pieces.forEach(p => {
+                            if (t > p.index * 0.18) {
+                                p.mesh.scale.lerp(new THREE.Vector3(1, 1, 1), dt * 9);
+                            }
+                        });
+                    } else {
+                        // 開始晃動並崩塌/消散
+                        if (!activeAttempt.crumbled) {
+                            activeAttempt.crumbled = true;
+                            AudioEngine.playCrumble();
+                        }
+                        activeAttempt.pieces.forEach(p => {
+                            if (activeAttempt.type === 'philosophy') {
+                                // 漸漸消散於迷霧
+                                p.mesh.material.opacity = Math.max(0, p.mesh.material.opacity - dt * 0.9);
+                                p.mesh.position.y += dt * 0.3;
+                            } else {
+                                // 墜入深淵
+                                p.velY -= 14 * dt;
+                                p.mesh.position.y += p.velY * dt;
+                                p.mesh.rotation.x += p.rotSpeed * dt;
+                                p.mesh.rotation.z += p.rotSpeed * 0.7 * dt;
+                            }
+                        });
+                    }
+                }
+
+                // 6. 第五章：旅人跨越十字架互動
+                if (currentChapter === 5) {
+                    if (isWalking && walkProgress < 1) {
+                        walkProgress = Math.min(1, walkProgress + dt * 0.28);
+                    }
+                    const startX = -5.2;
+                    const endX = 8.6;
+                    const curX = THREE.MathUtils.lerp(startX, endX, walkProgress);
+                    traveler.position.x = curX;
+                    traveler.position.y = 0.38 + (isWalking ? Math.abs(Math.sin(elapsed * 9)) * 0.16 : Math.sin(elapsed * 2.5) * 0.04);
+
+                    // 腳步綻放光花
+                    if (curX - lastFlowerX > 1.25 && walkProgress > 0.05) {
+                        lastFlowerX = curX;
+                        spawnBloomFlower(curX, 0);
+                        AudioEngine.playChime(440 + walkProgress * 350, 0.35);
+                    }
+
+                    // 更新進度條與攝影機跟隨
+                    const bar = document.getElementById('walk-progress-bar');
+                    if (bar) bar.style.width = `${Math.round(walkProgress * 100)}%`;
+
+                    camBasePos.x = THREE.MathUtils.lerp(camBasePos.x, curX * 0.45, dt * 2.5);
+                    camBaseLook.x = THREE.MathUtils.lerp(camBaseLook.x, curX * 0.65, dt * 2.5);
+
+                    if (walkProgress >= 1) {
+                        isWalking = false;
+                        goToChapter(6);
+                    }
+                } else {
+                    // 旅人平時的柔和呼吸浮動
+                    traveler.position.y = 0.35 + Math.sin(elapsed * 2.2) * 0.05;
+                }
+
+                // 更新綻放的光花
+                bloomFlowers.forEach(f => {
+                    f.age += dt;
+                    const s = Math.min(1, f.age * 2.5);
+                    f.mesh.scale.setScalar(s);
+                    f.mesh.rotation.y += dt * 1.5;
+                });
+
+                // 7. 粒子飄動（第二/三章向下沉降，第四/五/六章向上昇華）
+                const posArr = particleGeo.attributes.position.array;
+                const dirY = (currentChapter === 2 || currentChapter === 3) ? -0.6 : 0.7;
+                for (let i = 0; i < particleCount; i++) {
+                    posArr[i * 3 + 1] += pSpeeds[i] * dirY * dt;
+                    if (posArr[i * 3 + 1] > 11) posArr[i * 3 + 1] = -3;
+                    if (posArr[i * 3 + 1] < -3) posArr[i * 3 + 1] = 11;
+                }
+                particleGeo.attributes.position.needsUpdate = true;
+
+                // 8. 攝影機平滑運動 + 拖曳視角 + 震動效果
+                if (currentChapter === 0 || currentChapter === 6) {
+                    // 序幕與尾聲自動柔和微幅環繞
+                    orbitYaw += Math.sin(elapsed * 0.3) * 0.0005;
+                }
+
+                const radius = camBasePos.z;
+                const targetCamX = camBasePos.x + Math.sin(orbitYaw) * radius * 0.55;
+                const targetCamY = camBasePos.y + orbitPitch * 6.5;
+                const targetCamZ = Math.cos(orbitYaw) * radius;
+
+                camera.position.x = THREE.MathUtils.lerp(camera.position.x, targetCamX, dt * 3);
+                camera.position.y = THREE.MathUtils.lerp(camera.position.y, targetCamY, dt * 3);
+                camera.position.z = THREE.MathUtils.lerp(camera.position.z, targetCamZ, dt * 3);
+
+                if (cameraShake > 0.01) {
+                    camera.position.x += (Math.random() - 0.5) * cameraShake;
+                    camera.position.y += (Math.random() - 0.5) * cameraShake;
+                    cameraShake *= 0.91;
+                }
+
+                camera.lookAt(camBaseLook);
+
+                // 9. 更新 3D 空間標籤（「人 / 我們」與「神 / 永恆的愛」）
+                const showLabels = currentChapter >= 2 && currentChapter <= 5;
+                updateWorldLabel(labelHuman, new THREE.Vector3(leftCliff.position.x + 1.8, 2.7, 0), showLabels);
+                updateWorldLabel(labelGod, new THREE.Vector3(rightCliff.position.x + 1.6, 3.8, 0), showLabels);
+
+                renderer.render(scene, camera);
+            }
+
+            // 確保視窗載入完成後啟動動畫
+            window.onload = function () {
+                camBasePos.z = getResponsiveDistance(21);
+                animate();
+            };
+        })();
+    </script>
+</body>
+</html>
